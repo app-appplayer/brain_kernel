@@ -1,3 +1,13 @@
+## [0.4.1] - 2026-11-29
+
+### Added
+
+- `KernelToolResult(structuredContent:, meta:)` — a tool result's MCP `structuredContent` and `_meta`. A host tool's result reaches an MCP caller with both, and a result read from an MCP server reaches the kernel caller with both (they were dropped). The MCP server adds its own `serverInfo` to `_meta` beside the tool's keys.
+
+### Backward compatibility
+
+- Additive: both fields are optional and absent unless set.
+
 ## [0.4.0] - 2026-11-10
 
 ### Breaking

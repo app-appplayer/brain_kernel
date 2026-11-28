@@ -12,10 +12,23 @@
 library;
 
 /// Result of one tool dispatch. Shape mirrors the MCP `CallToolResult`
-/// envelope (content array + optional isError flag) but is library-
-/// independent.
+/// envelope — content array, optional isError flag, structured content and
+/// `_meta` — but is library-independent.
 class KernelToolResult {
-  KernelToolResult({required this.content, this.isError});
+  KernelToolResult({
+    required this.content,
+    this.isError,
+    this.structuredContent,
+    this.meta,
+  });
+
+  /// The tool's structured result (MCP `structuredContent`), carried as is
+  /// to the caller. Tools that answer with one usually put the same JSON in
+  /// a text [content] item too, for callers that read only text.
+  final Map<String, dynamic>? structuredContent;
+
+  /// The result's `_meta` (MCP), carried as is.
+  final Map<String, dynamic>? meta;
 
   /// Content items returned to the caller. Most calls return a single
   /// [KernelTextContent] carrying the JSON-encoded result; richer
@@ -73,15 +86,15 @@ class KernelReadResourceResult {
 }
 
 /// Tool handler signature used by the kernel core.
-typedef KernelToolHandler = Future<KernelToolResult> Function(
-  Map<String, dynamic> args,
-);
+typedef KernelToolHandler =
+    Future<KernelToolResult> Function(Map<String, dynamic> args);
 
 /// Resource handler signature used by the kernel core.
-typedef KernelResourceHandler = Future<KernelReadResourceResult> Function(
-  String uri,
-  Map<String, dynamic> params,
-);
+typedef KernelResourceHandler =
+    Future<KernelReadResourceResult> Function(
+      String uri,
+      Map<String, dynamic> params,
+    );
 
 /// One argument declared on a kernel-side MCP prompt. Mirrors the wire
 /// shape (`PromptArgument` in mcp_server) without coupling kernel
@@ -104,10 +117,7 @@ class KernelPromptArgument {
 /// text, images, or future content kinds through the same path the
 /// tool surface uses.
 class KernelPromptMessage {
-  const KernelPromptMessage({
-    required this.role,
-    required this.content,
-  });
+  const KernelPromptMessage({required this.role, required this.content});
 
   final String role;
   final KernelContent content;
@@ -118,10 +128,7 @@ class KernelPromptMessage {
 /// surfaces to the user. Library-independent counterpart of
 /// `mcp.GetPromptResult`.
 class KernelGetPromptResult {
-  const KernelGetPromptResult({
-    this.description,
-    required this.messages,
-  });
+  const KernelGetPromptResult({this.description, required this.messages});
 
   final String? description;
   final List<KernelPromptMessage> messages;
@@ -131,9 +138,8 @@ class KernelGetPromptResult {
 /// caller-supplied arguments (validated upstream against the prompt's
 /// declared [KernelPromptArgument] list) and returns the assembled
 /// message list.
-typedef KernelPromptHandler = Future<KernelGetPromptResult> Function(
-  Map<String, dynamic> args,
-);
+typedef KernelPromptHandler =
+    Future<KernelGetPromptResult> Function(Map<String, dynamic> args);
 
 /// Read-friendly snapshot of one registered prompt. Mirrors
 /// [KernelToolDef] / `KernelResourceContent` so hosts can list /
@@ -151,25 +157,20 @@ class KernelPromptDef {
   final List<KernelPromptArgument> arguments;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'name': name,
-        'description': description,
-        'arguments': <Map<String, dynamic>>[
-          for (final a in arguments)
-            <String, dynamic>{
-              'name': a.name,
-              if (a.description != null) 'description': a.description,
-              'required': a.required,
-            },
-        ],
-      };
+    'name': name,
+    'description': description,
+    'arguments': <Map<String, dynamic>>[
+      for (final a in arguments)
+        <String, dynamic>{
+          'name': a.name,
+          if (a.description != null) 'description': a.description,
+          'required': a.required,
+        },
+    ],
+  };
 }
 
 /// Transport family the host can ask a [KernelServerHost] to bind.
 /// Hosts that do not implement network transports (in-process only)
 /// raise on any value other than [inProcess].
-enum KernelTransportKind {
-  inProcess,
-  stdio,
-  streamableHttp,
-  sse,
-}
+enum KernelTransportKind { inProcess, stdio, streamableHttp, sse }

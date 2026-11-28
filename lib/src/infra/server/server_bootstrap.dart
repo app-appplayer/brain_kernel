@@ -36,22 +36,21 @@ class ServerBootstrap implements KernelServerHost {
     AssetExtractor extractor = const StubAssetExtractor(),
     Set<ToolScope> visibility = const {ToolScope.external},
     bool debugMode = false,
-  })  : _extractor = extractor,
-        _visibility = {
-          ...visibility,
-          if (debugMode) ToolScope.debug,
-        },
-        _debugMode = debugMode,
-        server = mcp.Server(
-          name: name,
-          version: version,
-          capabilities: const mcp.ServerCapabilities(
-            tools: mcp.ToolsCapability(listChanged: true),
-            resources:
-                mcp.ResourcesCapability(subscribe: false, listChanged: true),
-            prompts: mcp.PromptsCapability(listChanged: false),
-          ),
-        ) {
+  }) : _extractor = extractor,
+       _visibility = {...visibility, if (debugMode) ToolScope.debug},
+       _debugMode = debugMode,
+       server = mcp.Server(
+         name: name,
+         version: version,
+         capabilities: const mcp.ServerCapabilities(
+           tools: mcp.ToolsCapability(listChanged: true),
+           resources: mcp.ResourcesCapability(
+             subscribe: false,
+             listChanged: true,
+           ),
+           prompts: mcp.PromptsCapability(listChanged: false),
+         ),
+       ) {
     _setProject(project);
   }
 
@@ -151,16 +150,15 @@ class ServerBootstrap implements KernelServerHost {
   void _setProject(Project? p) {
     _project = p;
     _undoStack = p == null ? null : UndoRedoStack();
-    _pipeline = (p == null || _undoStack == null)
-        ? null
-        : PatchPipeline(
-            canonical: p.canonical,
-            validator: const AssetValidator(),
-            undoStack: _undoStack!,
-          );
-    _queue = _pipeline == null
-        ? null
-        : ReviewerQueue(pipeline: _pipeline!);
+    _pipeline =
+        (p == null || _undoStack == null)
+            ? null
+            : PatchPipeline(
+              canonical: p.canonical,
+              validator: const AssetValidator(),
+              undoStack: _undoStack!,
+            );
+    _queue = _pipeline == null ? null : ReviewerQueue(pipeline: _pipeline!);
   }
 
   /// Underlying mcp_server instance. Reference-impl detail — hosts that
@@ -358,7 +356,9 @@ class ServerBootstrap implements KernelServerHost {
     final removed = _promptDefs.remove(name) != null;
     try {
       server.removePrompt(name);
-    } catch (_) {/* ignore — mcp_server raises when name is absent */}
+    } catch (_) {
+      /* ignore — mcp_server raises when name is absent */
+    }
     return removed;
   }
 
@@ -490,10 +490,10 @@ class ServerBootstrap implements KernelServerHost {
 
 mcp.CallToolResult _toMcpToolResult(KernelToolResult r) {
   return mcp.CallToolResult(
-    content: <mcp.Content>[
-      for (final c in r.content) _toMcpContent(c),
-    ],
+    content: <mcp.Content>[for (final c in r.content) _toMcpContent(c)],
     isError: r.isError,
+    structuredContent: r.structuredContent,
+    extra: r.meta == null ? null : <String, Object?>{'_meta': r.meta},
   );
 }
 

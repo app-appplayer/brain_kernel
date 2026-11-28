@@ -19,10 +19,7 @@ import 'tool_list_change_source.dart';
 
 class McpClientKernelHost
     implements KernelClientHost, ExtensionTransportConnect {
-  McpClientKernelHost({
-    this.name = 'brain_kernel',
-    this.version = '0.1.0',
-  });
+  McpClientKernelHost({this.name = 'brain_kernel', this.version = '0.1.0'});
 
   final String name;
   final String version;
@@ -123,7 +120,8 @@ class McpClientKernelHost
     final existing = _connections[id];
     if (existing != null && existing.isConnected) return existing;
     return _register(
-        _McpClientConnection(id: id, client: client, owned: false));
+      _McpClientConnection(id: id, client: client, owned: false),
+    );
   }
 
   Future<cli.ClientTransport> _openTransport({
@@ -142,8 +140,8 @@ class McpClientKernelHost
         if (command == null) {
           throw ArgumentError('stdio transport requires options.command');
         }
-        final args = (options['args'] as List?)?.cast<String>() ??
-            const <String>[];
+        final args =
+            (options['args'] as List?)?.cast<String>() ?? const <String>[];
         // Variables for the program (a server's own settings, a secret the
         // person kept in the vault). Without them a registration that names
         // one starts the program without it, and nothing says so.
@@ -196,7 +194,9 @@ class McpClientKernelHost
     for (final conn in List<_McpClientConnection>.from(_connections.values)) {
       try {
         await conn.close();
-      } catch (_) {/* best-effort */}
+      } catch (_) {
+        /* best-effort */
+      }
     }
     _connections.clear();
   }
@@ -257,7 +257,6 @@ class _McpClientConnection
   /// the host's own screens may be using the same link — so [close] must
   /// deregister without ending it.
   final bool owned;
-
 
   @override
   bool get isConnected => client.isConnected;
@@ -336,22 +335,24 @@ class _McpClientConnection
 
 KernelToolResult _fromCliToolResult(cli.CallToolResult r) {
   return KernelToolResult(
-    content: <KernelContent>[
-      for (final c in r.content) _fromCliContent(c),
-    ],
+    content: <KernelContent>[for (final c in r.content) _fromCliContent(c)],
     isError: r.isError,
+    structuredContent: _object(r['structuredContent']),
+    meta: _object(r['_meta']),
   );
 }
+
+/// A JSON object field of a wire result, or `null` when absent or not an
+/// object.
+Map<String, dynamic>? _object(Object? v) =>
+    v is Map ? v.cast<String, dynamic>() : null;
 
 KernelContent _fromCliContent(cli.Content c) {
   if (c is cli.TextContent) {
     return KernelTextContent(text: c.text);
   }
   if (c is cli.ImageContent) {
-    return KernelImageContent(
-      data: c.data,
-      mimeType: c.mimeType,
-    );
+    return KernelImageContent(data: c.data, mimeType: c.mimeType);
   }
   // Unknown content kind — degrade to a text envelope so callers can
   // still inspect the wire payload.
