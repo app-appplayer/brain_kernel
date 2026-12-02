@@ -1,3 +1,10 @@
+## [0.4.3] - 2026-12-02
+
+### Changed
+- `mcp_bundle` `^0.4.16` (a whole number in an expression stays a whole
+  number), `mcp_skill` `^0.3.2`, `mcp_client` `^3.0.2`, `mcp_llm` `^3.0.4`,
+  `mcp_server` `^3.1.1`, `mcp_knowledge_ops` `^0.4.1`.
+
 ## [0.4.2] - 2026-12-02
 
 ### Changed
