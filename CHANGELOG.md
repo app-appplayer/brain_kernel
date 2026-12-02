@@ -1,3 +1,13 @@
+## [0.4.2] - 2026-12-02
+
+### Changed
+
+- `archive` `>=3.6.1 <5.0.0` (was `^3.6.1`). A host that also depends on a package needing `archive` 4 resolves; packages that build PDF viewers for Flutter 3.50 (`pdfrx_engine` 0.4.6 and later) are among them.
+
+### Backward compatibility
+
+- No API change. Verified with `archive` 3.6.1 and 4.7.1, on Dart 3.12 and 3.14.
+
 ## [0.4.1] - 2026-11-29
 
 ### Added

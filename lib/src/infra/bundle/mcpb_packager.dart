@@ -69,7 +69,8 @@ class McpbPackager {
       final bytes = await file.readAsBytes();
       archive.addFile(ArchiveFile(rel, bytes.length, bytes));
     }
-    final encoded = ZipEncoder().encode(archive);
+    // archive 3.x returns a nullable list, 4.x a non-null one.
+    final List<int>? encoded = ZipEncoder().encode(archive);
     if (encoded == null) {
       throw StateError('zip encoder returned null for $mbdPath');
     }
