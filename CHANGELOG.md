@@ -1,3 +1,22 @@
+## [0.4.4] - 2026-12-15
+
+### Fixed
+- An adopted connection follows the host onto its new client. Adopting an id
+  that is already adopted moves the existing connection: notification
+  listeners and the subscriptions taken through it go to the new client, and
+  its `resourceUpdates` stream stays, so its watchers keep receiving. Before,
+  a host that reconnected a device (a phone app's background round trip) left
+  the adopted connection on the dead client, and a composed view watching the
+  device stopped updating while the device's own screen recovered.
+
+### Added
+- `FollowsHostClient` (`package:brain_kernel/mcp_host.dart`) — capability
+  interface for a connection that can follow the host's client;
+  `followClient` returns the uris the new client refused.
+
+### Backward compatibility
+- Additive. A connection opened by the kernel itself is unchanged.
+
 ## [0.4.3] - 2026-12-02
 
 ### Changed

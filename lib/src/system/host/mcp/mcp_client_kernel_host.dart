@@ -13,6 +13,7 @@ import 'package:mcp_client/mcp_client.dart' as cli;
 import '../kernel_client_host.dart';
 import '../kernel_envelope.dart';
 import 'extension_transport_connect.dart';
+import 'follows_host_client.dart';
 import 'shared_notifications.dart';
 import 'shared_subscriptions.dart';
 import 'tool_list_change_source.dart';
@@ -118,6 +119,14 @@ class McpClientKernelHost
     required cli.Client client,
   }) async {
     final existing = _connections[id];
+    // An adopted id points at the host's CURRENT client. A host that
+    // reconnected the device hands the new client over under the same id;
+    // moving the existing connection keeps every consumer's stream and
+    // subscription, where a fresh entry would leave them on the dead client.
+    if (existing != null && !existing.owned) {
+      await existing.followClient(client);
+      return existing;
+    }
     if (existing != null && existing.isConnected) return existing;
     return _register(
       _McpClientConnection(id: id, client: client, owned: false),
@@ -203,19 +212,23 @@ class McpClientKernelHost
 }
 
 class _McpClientConnection
-    implements KernelClientConnection, ToolListChangeSource {
+    implements KernelClientConnection, ToolListChangeSource, FollowsHostClient {
   _McpClientConnection({
     required this.id,
-    required this.client,
+    required cli.Client client,
     this.owned = true,
-  }) {
+  }) : _client = client {
+    _listen();
+  }
+
+  void _listen() {
     // Through the fan-out, not `client.onResourceUpdated`: that keeps ONE
     // handler per method, so on a client shared with the device's own screen
     // whichever registered last took the slot and the other stopped receiving
     // updates entirely — with the subscription still live and the socket still
     // up, so nothing anywhere reported a problem.
     _removeListener = SharedClientNotifications.add(
-      client,
+      _client,
       'notifications/resources/updated',
       (params) async {
         final uri = params['uri'];
@@ -223,7 +236,7 @@ class _McpClientConnection
       },
     );
     _removeToolsListener = SharedClientNotifications.add(
-      client,
+      _client,
       'notifications/tools/list_changed',
       (_) async {
         if (!_toolsChanged.isClosed) _toolsChanged.add(null);
@@ -250,7 +263,15 @@ class _McpClientConnection
   @override
   final String id;
 
-  final cli.Client client;
+  /// The client this connection speaks through. Replaced only by
+  /// [followClient], and only on an adopted connection.
+  cli.Client get client => _client;
+  cli.Client _client;
+
+  /// Subscriptions taken out through THIS connection, as consumer counts per
+  /// uri. The wire count lives on the client and is shared with the host's own
+  /// screens; this is the part that has to move when the client does.
+  final Map<String, int> _held = <String, int>{};
 
   /// False when the client was adopted from the host (see
   /// `ExtensionTransportConnect.adoptClient`). An adopted client is shared —
@@ -306,12 +327,62 @@ class _McpClientConnection
   }
 
   @override
-  Future<void> subscribeResource(String uri) =>
-      SharedResourceSubscriptions.subscribe(client, uri);
+  Future<void> subscribeResource(String uri) async {
+    await SharedResourceSubscriptions.subscribe(_client, uri);
+    _held[uri] = (_held[uri] ?? 0) + 1;
+  }
 
   @override
-  Future<void> unsubscribeResource(String uri) =>
-      SharedResourceSubscriptions.unsubscribe(client, uri);
+  Future<void> unsubscribeResource(String uri) async {
+    final n = _held[uri];
+    // A consumer whose subscription was refused on a client move holds none;
+    // releasing it must not drop a count another consumer holds.
+    if (n == null) return;
+    if (n <= 1) {
+      _held.remove(uri);
+    } else {
+      _held[uri] = n - 1;
+    }
+    await SharedResourceSubscriptions.unsubscribe(_client, uri);
+  }
+
+  @override
+  Future<List<String>> followClient(cli.Client client) async {
+    if (owned) {
+      throw StateError(
+        'connection "$id" owns its client; only an adopted one follows',
+      );
+    }
+    if (identical(client, _client)) return const <String>[];
+    _removeListener?.call();
+    _removeToolsListener?.call();
+    _client = client;
+    _listen();
+    final refused = <String>[];
+    for (final entry in Map<String, int>.of(_held).entries) {
+      var granted = 0;
+      for (var i = 0; i < entry.value; i++) {
+        try {
+          await SharedResourceSubscriptions.subscribe(client, entry.key);
+          granted++;
+        } catch (_) {
+          break;
+        }
+      }
+      if (granted == 0) {
+        _held.remove(entry.key);
+        refused.add(entry.key);
+      } else {
+        _held[entry.key] = granted;
+      }
+    }
+    // The value may have moved while the link was down; a watcher only
+    // re-reads on an update, so announce each live subscription once.
+    for (final uri in _held.keys) {
+      if (!_updates.isClosed) _updates.add(uri);
+    }
+    return refused;
+  }
 
   @override
   Stream<String> get resourceUpdates => _updates.stream;
@@ -326,7 +397,7 @@ class _McpClientConnection
     _removeToolsListener = null;
     await _toolsChanged.close();
     await _updates.close();
-    if (owned) client.disconnect();
+    if (owned) _client.disconnect();
   }
 
   /// Set by the host that listed this connection; takes it off that list.

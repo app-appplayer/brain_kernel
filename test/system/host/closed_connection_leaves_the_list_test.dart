@@ -11,10 +11,10 @@ import 'package:mcp_client/mcp_client.dart' as cli;
 import 'package:test/test.dart';
 
 cli.Client _client() => cli.Client(
-      name: 'test',
-      version: '0.0.1',
-      capabilities: const cli.ClientCapabilities(),
-    );
+  name: 'test',
+  version: '0.0.1',
+  capabilities: const cli.ClientCapabilities(),
+);
 
 void main() {
   test('an adopted connection leaves the list when it is closed', () async {
@@ -27,17 +27,21 @@ void main() {
     expect(host.connections, isEmpty);
   });
 
-  test('closing a replaced connection does not take its replacement off the '
-      'list', () async {
+  test('re-adopting an id moves the listed connection instead of listing a '
+      'second one', () async {
     final host = McpClientKernelHost(name: 'host', version: '1');
     final first = await host.adoptClient(id: 'esp32.node', client: _client());
-    // The first client is not connected, so a second adoption replaces it.
+    // The host reconnected the device and hands over its new client.
     final second = await host.adoptClient(id: 'esp32.node', client: _client());
-    expect(identical(first, second), isFalse, reason: 'premise: replaced');
+    expect(
+      identical(first, second),
+      isTrue,
+      reason: 'an adopted id follows the host client, it is not replaced',
+    );
+    expect(host.connections, hasLength(1));
 
-    await first.close();
+    await second.close();
 
-    expect(host.connections.map((c) => c.id), ['esp32.node']);
-    expect(identical(host.connections.single, second), isTrue);
+    expect(host.connections, isEmpty);
   });
 }
