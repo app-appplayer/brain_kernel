@@ -1,3 +1,15 @@
+## [0.4.5] - 2026-12-22
+
+### Added
+- `app_io`: the contract every host shares for a bundle's files, its data
+  area and the network (bundle spec 04 §4.8, platform spec 06 §③).
+  `AppFileSurface` answers the file verbs (`read`, `readBytes`, `stat` with
+  `sha256`, `list`, `exists`, and on a writable area `write`, `mkdir`,
+  `delete`) over an `AppFilePort`; `NetHttpContract` answers `net.http` over
+  an `AppHttpPort`, checking the declared domains and the person's grant
+  before anything is sent; `AppIoError` carries the code, message and limit
+  a refusal reaches JS with. A host supplies only the ports.
+
 ## [0.4.4] - 2026-12-15
 
 ### Fixed
