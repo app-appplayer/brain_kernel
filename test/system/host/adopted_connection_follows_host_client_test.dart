@@ -11,7 +11,11 @@ library;
 import 'dart:async';
 
 import 'package:brain_kernel/mcp_host.dart'
-    show FollowsHostClient, McpClientKernelHost, SharedResourceSubscriptions;
+    show
+        FollowsHostClient,
+        McpClientKernelHost,
+        ResourceSubscriptionLossSource,
+        SharedResourceSubscriptions;
 import 'package:mcp_client/mcp_client.dart';
 import 'package:test/test.dart';
 
@@ -106,6 +110,74 @@ void main() {
     );
   });
 
+  test('a subscription stream the client reopened is announced once per '
+      'held resource the server follows again', () async {
+    final host = McpClientKernelHost(name: 'host', version: '1');
+    final client = _FakeClient();
+    final conn = await host.adoptClient(id: 'air', client: client);
+    final seen = <String>[];
+    final sub = conn.resourceUpdates.listen(seen.add);
+    await conn.subscribeResource('air://co2');
+    await conn.subscribeResource('air://gone');
+
+    // The server watches only one of them after its restart.
+    client.reopened.add(['air://co2']);
+    await _settle();
+
+    expect(seen, ['air://co2']);
+    expect(client.subscribed, ['air://co2', 'air://gone'],
+        reason: 'the client reopened the stream; nothing is subscribed twice');
+
+    // After a move, only the new client's stream is followed.
+    final next = _FakeClient();
+    await host.adoptClient(id: 'air', client: next);
+    await _settle();
+    seen.clear();
+    client.reopened.add(['air://co2']);
+    await _settle();
+    expect(seen, isEmpty);
+
+    await sub.cancel();
+  });
+
+  test('a held resource is announced lost when its stream ends or the link '
+      'drops', () async {
+    final host = McpClientKernelHost(name: 'host', version: '1');
+    final client = _FakeClient();
+    final conn = await host.adoptClient(id: 'air', client: client);
+    expect(conn, isA<ResourceSubscriptionLossSource>());
+    final lost = <String>[];
+    final sub = (conn as ResourceSubscriptionLossSource)
+        .resourceSubscriptionsLost
+        .listen(lost.add);
+    await conn.subscribeResource('air://co2');
+    await conn.subscribeResource('air://temp');
+
+    // Only what this connection holds is its to announce.
+    client.ended.add(['air://co2', 'air://other']);
+    await _settle();
+    expect(lost, ['air://co2']);
+
+    lost.clear();
+    client.dropped.add(DisconnectReason.serverDisconnected);
+    await _settle();
+    expect(lost, unorderedEquals(['air://co2', 'air://temp']));
+
+    // After a move, only the new client is followed.
+    final next = _FakeClient();
+    await host.adoptClient(id: 'air', client: next);
+    await _settle();
+    lost.clear();
+    client.dropped.add(DisconnectReason.serverDisconnected);
+    await _settle();
+    expect(lost, isEmpty);
+    next.ended.add(['air://temp']);
+    await _settle();
+    expect(lost, ['air://temp']);
+
+    await sub.cancel();
+  });
+
   test('the same client again changes nothing', () async {
     final host = McpClientKernelHost(name: 'host', version: '1');
     final client = _FakeClient();
@@ -131,6 +203,24 @@ class _FakeClient implements Client {
 
   @override
   bool get isConnected => true;
+
+  final StreamController<List<String>> reopened =
+      StreamController<List<String>>.broadcast();
+
+  @override
+  Stream<List<String>> get onResourceSubscriptionsRestored => reopened.stream;
+
+  final StreamController<List<String>> ended =
+      StreamController<List<String>>.broadcast();
+
+  @override
+  Stream<List<String>> get onResourceSubscriptionsLost => ended.stream;
+
+  final StreamController<DisconnectReason> dropped =
+      StreamController<DisconnectReason>.broadcast();
+
+  @override
+  Stream<DisconnectReason> get onDisconnect => dropped.stream;
 
   @override
   void onNotification(String method, Function(Map<String, dynamic>) handler) {

@@ -1,3 +1,32 @@
+## [0.4.6] - 2026-12-26
+
+### Fixed
+- A connection opened or adopted through `McpClientKernelHost` follows a
+  server again after the server restarts. On an MCP 2026-07-28 server the
+  restart ends the subscription stream; `mcp_client` ^3.0.3 reopens it, and
+  the connection now announces every resource it holds that the server
+  follows again on `resourceUpdates` once, so a watcher reads the current
+  value. Before, the value stayed as it was until the next change the server
+  announced.
+
+### Added
+- `ResourceSubscriptionLossSource` (`mcp_host.dart`): a connection of
+  `McpClientKernelHost` announces on `resourceSubscriptionsLost` each
+  resource it holds whose updates stopped arriving, when the link drops or
+  the server's subscription stream ends. A host probes
+  `connection is ResourceSubscriptionLossSource`.
+- `mcp.read_resource` takes `fresh` (boolean, default false): the read asks
+  the server even where the connection's client keeps a value for the
+  resource. A host's shared client answers the read of a subscribed resource
+  from the value the server gave last, which suits a consumer joining that
+  value; a reader that was asked to read again passes `fresh`. The client
+  offers it by implementing `FreshResourceReader`, and a connection of
+  `McpClientKernelHost` carries it as `FreshResourceReadSource` (both in
+  `mcp_host.dart`). On a client that keeps nothing it is a plain read.
+
+### Changed
+- Requires `mcp_client` ^3.0.3.
+
 ## [0.4.5] - 2026-12-22
 
 ### Added

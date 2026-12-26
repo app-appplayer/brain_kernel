@@ -32,6 +32,7 @@ import '../standard_tools/standard_tools.dart'
 import 'host_tool_registry.dart';
 import 'kernel_client_host.dart';
 import 'kernel_envelope.dart';
+import 'mcp/fresh_resource_read.dart';
 
 /// Capability namespace — exposed names are `mcp.connect`, `mcp.call_tool`, …
 const String mcpCapabilityId = 'mcp';
@@ -177,13 +178,25 @@ List<_ClientTool> _buildClientTools(KernelClientHost host) {
         'properties': <String, dynamic>{
           'id': <String, dynamic>{'type': 'string'},
           'uri': <String, dynamic>{'type': 'string'},
+          'fresh': <String, dynamic>{
+            'type': 'boolean',
+            'description': 'Ask the server even where the connection keeps '
+                'a value for this resource. Default false.',
+          },
         },
         'required': <String>['id', 'uri'],
       },
       handler: _guard((args) async {
-        final read = await conn(args['id']).readResource(
-          _requireString(args['uri'], 'uri'),
-        );
+        final connection = conn(args['id']);
+        final uri = _requireString(args['uri'], 'uri');
+        // A host's shared client answers the read of a subscribed resource
+        // from the value the server gave last. `fresh` goes past that, for a
+        // reader that was asked to read again.
+        final read = args['fresh'] == true &&
+                connection is FreshResourceReadSource
+            ? await (connection as FreshResourceReadSource)
+                .readResourceFresh(uri)
+            : await connection.readResource(uri);
         return <String, dynamic>{
           'ok': true,
           'contents': read.contents

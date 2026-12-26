@@ -37,6 +37,8 @@ export 'src/system/host/mcp/mcp_client_kernel_host.dart';
 export 'src/system/host/mcp/extension_transport_connect.dart';
 export 'src/system/host/mcp/tool_list_change_source.dart';
 export 'src/system/host/mcp/follows_host_client.dart';
+export 'src/system/host/mcp/fresh_resource_read.dart';
+export 'src/system/host/mcp/resource_subscription_loss_source.dart';
 
 // Re-export the wire packages so hosts that import this sub-barrel get
 // the raw `mcp.*` types in one place. Conflict policy mirrors the main

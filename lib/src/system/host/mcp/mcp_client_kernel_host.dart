@@ -14,6 +14,8 @@ import '../kernel_client_host.dart';
 import '../kernel_envelope.dart';
 import 'extension_transport_connect.dart';
 import 'follows_host_client.dart';
+import 'fresh_resource_read.dart';
+import 'resource_subscription_loss_source.dart';
 import 'shared_notifications.dart';
 import 'shared_subscriptions.dart';
 import 'tool_list_change_source.dart';
@@ -212,7 +214,12 @@ class McpClientKernelHost
 }
 
 class _McpClientConnection
-    implements KernelClientConnection, ToolListChangeSource, FollowsHostClient {
+    implements
+        KernelClientConnection,
+        ToolListChangeSource,
+        FollowsHostClient,
+        ResourceSubscriptionLossSource,
+        FreshResourceReadSource {
   _McpClientConnection({
     required this.id,
     required cli.Client client,
@@ -242,7 +249,37 @@ class _McpClientConnection
         if (!_toolsChanged.isClosed) _toolsChanged.add(null);
       },
     );
+    // The server's subscription stream ended and the client opened it
+    // again: what changed in between was never announced. Every resource
+    // held here that the server follows again is announced once, so its
+    // watchers read the current value. One the server no longer follows
+    // stays lost. A host's shared client announces this itself and leaves
+    // this stream empty.
+    _restored = _client.onResourceSubscriptionsRestored.listen((back) {
+      for (final uri in back) {
+        if (_held.containsKey(uri) && !_updates.isClosed) _updates.add(uri);
+      }
+    });
+    // Until then nothing arrives for what is held: say so, once per uri.
+    _lostSub = _client.onResourceSubscriptionsLost.listen((uris) {
+      for (final uri in uris) {
+        if (_held.containsKey(uri) && !_lost.isClosed) _lost.add(uri);
+      }
+    });
+    _downSub = _client.onDisconnect.listen((_) {
+      for (final uri in _held.keys.toList()) {
+        if (!_lost.isClosed) _lost.add(uri);
+      }
+    });
   }
+
+  StreamSubscription<List<String>>? _restored;
+  StreamSubscription<List<String>>? _lostSub;
+  StreamSubscription<cli.DisconnectReason>? _downSub;
+  final StreamController<String> _lost = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get resourceSubscriptionsLost => _lost.stream;
 
   void Function()? _removeToolsListener;
 
@@ -294,6 +331,15 @@ class _McpClientConnection
   @override
   Future<KernelReadResourceResult> readResource(String uri) async {
     final r = await client.readResource(uri);
+    return _fromCliReadResource(r);
+  }
+
+  @override
+  Future<KernelReadResourceResult> readResourceFresh(String uri) async {
+    final current = client;
+    final r = current is FreshResourceReader
+        ? await (current as FreshResourceReader).readResourceFresh(uri)
+        : await current.readResource(uri);
     return _fromCliReadResource(r);
   }
 
@@ -356,6 +402,9 @@ class _McpClientConnection
     if (identical(client, _client)) return const <String>[];
     _removeListener?.call();
     _removeToolsListener?.call();
+    unawaited(_restored?.cancel());
+    unawaited(_lostSub?.cancel());
+    unawaited(_downSub?.cancel());
     _client = client;
     _listen();
     final refused = <String>[];
@@ -395,6 +444,13 @@ class _McpClientConnection
     _removeListener = null;
     _removeToolsListener?.call();
     _removeToolsListener = null;
+    await _restored?.cancel();
+    _restored = null;
+    await _lostSub?.cancel();
+    _lostSub = null;
+    await _downSub?.cancel();
+    _downSub = null;
+    await _lost.close();
     await _toolsChanged.close();
     await _updates.close();
     if (owned) _client.disconnect();

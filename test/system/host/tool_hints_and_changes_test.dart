@@ -111,6 +111,18 @@ class _FakeClient implements cli.Client {
   bool get isConnected => true;
 
   @override
+  Stream<List<String>> get onResourceSubscriptionsRestored =>
+      const Stream<List<String>>.empty();
+
+  @override
+  Stream<List<String>> get onResourceSubscriptionsLost =>
+      const Stream<List<String>>.empty();
+
+  @override
+  Stream<cli.DisconnectReason> get onDisconnect =>
+      const Stream<cli.DisconnectReason>.empty();
+
+  @override
   void onNotification(String method, Function(Map<String, dynamic>) handler) {
     _handlers[method] = handler;
   }
